@@ -22,16 +22,16 @@ if (!sessionSecret) {
 
 // 2. อนุญาตทั้ง localhost (ตอนรันในเครื่อง) และโดเมนจริงบน Vercel
 const allowedOrigins = [
-    'http://localhost:3000',
-    'https://animal-spotting.vercel.app',
-    process.env.FRONTEND_URL,
-].filter((origin): origin is string => Boolean(origin));
+  "http://localhost:3000",
+  "https://animal-spotting-collection.vercel.app",
+  process.env.FRONTEND_URL, // เผื่อตั้งไว้ใน Render Env
+].filter(Boolean) as string[];
 
 app.use(
-    cors({
-        origin: allowedOrigins,
-        credentials: true,
-    }),
+  cors({
+    origin: allowedOrigins,
+    credentials: true, // สำคัญมาก เพราะมีเรียก /api/auth/me ด้วย
+  }),
 );
 
 app.use(requestContextMiddleware);
