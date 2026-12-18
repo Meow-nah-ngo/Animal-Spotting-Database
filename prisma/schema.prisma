@@ -11,15 +11,17 @@ datasource db {
 }
 
 model User {
-  userId       Int       @id @default(autoincrement()) @map("user_id")
-  username     String    @db.VarChar(50)
-  email        String    @unique @db.VarChar(100)
-  password     String    @db.VarChar(255)
-  profileImage String?   @map("profile_image") @db.VarChar(255)
-  createdAt    DateTime? @default(now()) @map("created_at")
-  updatedAt    DateTime? @updatedAt @map("updated_at")
+  userId       Int        @id @default(autoincrement()) @map("user_id")
+  username     String     @db.VarChar(50)
+  email        String     @unique @db.VarChar(100)
+  password     String     @db.VarChar(255)
+  profileImage String?    @map("profile_image") @db.VarChar(255)
+  createdAt    DateTime?  @default(now()) @map("created_at")
+  updatedAt    DateTime?  @updatedAt @map("updated_at")
 
   spots        Spot[]
+  bookmarks    Bookmark[]
+  likes        SpotLike[]
 
   @@map("user")
 }
@@ -49,49 +51,26 @@ model Animal {
 }
 
 model Spot {
-  spotId      Int      @id @default(autoincrement())
-  title       String
-  description String?
-  address     String?
-  lat         Float
-  lng         Float
-  createdAt   DateTime @default(now())
+  spotId      Int         @id @default(autoincrement()) @map("spot_id")
+  userId      Int         @map("user_id")
+  title       String      @db.VarChar(100)
+  description String?     @db.Text
+  address     String      @db.Text
+  latitude    Decimal     @db.Decimal(10, 8)
+  longitude   Decimal     @db.Decimal(11, 8)
+  date        DateTime?   @db.Date
+  createdAt   DateTime?   @default(now()) @map("created_at")
+  updatedAt   DateTime?   @updatedAt @map("updated_at")
 
-  userId      Int
-  user        User     @relation(fields: [userId], references: [userId])
-
-  photos      SpotPhoto[]
-  animals     SpotAnimal[]
+  user        User        @relation(fields: [userId], references: [userId])
+  photos      Photo[]
+  spottedIn   SpottedIn[]
   bookmarks   Bookmark[]
   likes       SpotLike[]
 
-  // Index สำคัญมากสำหรับ Bounding Box และ Time Filter
-  @@index([lat, lng])
+  @@index([latitude, longitude])
   @@index([createdAt])
-}
-
-model Bookmark {
-  id        Int      @id @default(autoincrement())
-  userId    Int
-  spotId    Int
-  createdAt DateTime @default(now())
-
-  user      User     @relation(fields: [userId], references: [userId], onDelete: Cascade)
-  spot      Spot     @relation(fields: [spotId], references: [spotId], onDelete: Cascade)
-
-  @@unique([userId, spotId]) // กันเซฟซ้ำ
-}
-
-model SpotLike {
-  id        Int      @id @default(autoincrement())
-  userId    Int
-  spotId    Int
-  createdAt DateTime @default(now())
-
-  user      User     @relation(fields: [userId], references: [userId], onDelete: Cascade)
-  spot      Spot     @relation(fields: [spotId], references: [spotId], onDelete: Cascade)
-
-  @@unique([userId, spotId]) // 1 คนกดไลค์ / "เจออยู่เหมือนกัน" ได้ 1 ครั้งต่อ Spot
+  @@map("spot")
 }
 
 model Photo {
@@ -115,4 +94,30 @@ model SpottedIn {
 
   @@id([spotId, animalId])
   @@map("spotted_in")
+}
+
+model Bookmark {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id")
+  spotId    Int      @map("spot_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user      User     @relation(fields: [userId], references: [userId], onDelete: Cascade)
+  spot      Spot     @relation(fields: [spotId], references: [spotId], onDelete: Cascade)
+
+  @@unique([userId, spotId])
+  @@map("bookmark")
+}
+
+model SpotLike {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id")
+  spotId    Int      @map("spot_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user      User     @relation(fields: [userId], references: [userId], onDelete: Cascade)
+  spot      Spot     @relation(fields: [spotId], references: [spotId], onDelete: Cascade)
+
+  @@unique([userId, spotId])
+  @@map("spot_like")
 }

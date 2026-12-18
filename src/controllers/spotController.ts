@@ -200,7 +200,7 @@ export const createSpot = async (
     }
 
     const parsedDate = new Date(date);
-    // เเปลง date เป็น Timestamp เช็คว่า date มาถูกมั้ย
+    // แปลง date เป็น Timestamp เช็คว่า date มาถูกมั้ย
     if (Number.isNaN(parsedDate.getTime())) {
       res.status(400).json({
         success: false,
@@ -328,6 +328,8 @@ export const getAllSpots = async (
   res: Response,
 ): Promise<void> => {
   try {
+    const userId = req.session?.userID;
+
     const rawSpots = await prisma.spot.findMany({
       include: {
         photos: {
@@ -352,9 +354,24 @@ export const getAllSpots = async (
       orderBy: { createdAt: "desc" },
     });
 
+    // ดึงรายการ spotId ที่ user คนนี้ bookmark ไว้ (ถ้าล็อกอินอยู่)
+    let bookmarkedSpotIds = new Set<number>();
+    if (userId) {
+      try {
+        const userBookmarks = await prisma.bookmark.findMany({
+          where: { userId },
+          select: { spotId: true },
+        });
+        bookmarkedSpotIds = new Set(userBookmarks.map((b) => b.spotId));
+      } catch (bookmarkError) {
+        console.error("Warning: Failed to fetch bookmarks:", bookmarkError);
+      }
+    }
+
     const spots = rawSpots.map(({ spottedIn, ...spot }) => ({
       ...spot,
       animals: spottedIn.map((item) => item.animal),
+      isBookmarked: bookmarkedSpotIds.has(spot.spotId),
     }));
 
     res.status(200).json({
@@ -561,7 +578,6 @@ export const updateSpot = async (
           (id) => !newAnimalIds.includes(id),
         );
         const addedAnimalIds = newAnimalIds.filter(
-          // ถ้าอันเก่าไม่มีอันใหม่
           (id) => !oldAnimalIds.includes(id),
         );
 
@@ -746,6 +762,85 @@ export const deleteSpot = async (
       return;
     }
     console.error("Error deleting spot:", error);
+    res.status(500).json({
+      success: false,
+      message: "Internal Server Error",
+    });
+  }
+};
+
+// api toggle bookmark
+export const toggleBookmark = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const userId = req.session.userID;
+  const spotId = Number(req.params.spotId);
+
+  if (!userId) {
+    res.status(401).json({
+      success: false,
+      message: "Please log in",
+    });
+    return;
+  }
+
+  if (!Number.isInteger(spotId) || spotId <= 0) {
+    res.status(400).json({
+      success: false,
+      message: "Invalid spot ID",
+    });
+    return;
+  }
+
+  try {
+    const spot = await prisma.spot.findUnique({
+      where: { spotId },
+      select: { spotId: true, userId: true },
+    });
+
+    if (!spot) {
+      res.status(404).json({
+        success: false,
+        message: "Spot not found",
+      });
+      return;
+    }
+
+    if (spot.userId === userId) {
+      res.status(400).json({
+        success: false,
+        message: "You cannot bookmark your own spot",
+      });
+      return;
+    }
+
+    const existing = await prisma.bookmark.findUnique({
+      where: {
+        userId_spotId: { userId, spotId },
+      },
+    });
+
+    if (existing) {
+      await prisma.bookmark.delete({
+        where: { userId_spotId: { userId, spotId } },
+      });
+      res.status(200).json({
+        success: true,
+        isBookmarked: false,
+      });
+      return;
+    }
+
+    await prisma.bookmark.create({
+      data: { userId, spotId },
+    });
+    res.status(200).json({
+      success: true,
+      isBookmarked: true,
+    });
+  } catch (error) {
+    console.error("Error toggling bookmark:", error);
     res.status(500).json({
       success: false,
       message: "Internal Server Error",

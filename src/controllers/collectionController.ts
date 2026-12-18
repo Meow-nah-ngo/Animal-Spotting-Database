@@ -5,7 +5,7 @@ export const getMySpots = async (
   req: Request,
   res: Response,
 ): Promise<void> => {
-  const userId = req.session.userID;
+  const userId = req.session?.userID;
 
   if (!userId) {
     res.status(401).json({
@@ -55,6 +55,70 @@ export const getMySpots = async (
     res.status(500).json({
       success: false,
       message: "Unable to fetch collection",
+    });
+  }
+};
+export const getSavedSpots = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const userId = req.session.userID;
+
+  if (!userId) {
+    res.status(401).json({
+      success: false,
+      message: "Please log in",
+    });
+    return;
+  }
+
+  try {
+    const bookmarks = await prisma.bookmark.findMany({
+      where: { userId },
+      orderBy: { createdAt: "desc" },
+      include: {
+        spot: {
+          include: {
+            photos: {
+              select: { photoId: true, photoUrl: true },
+            },
+            spottedIn: {
+              select: {
+                animal: {
+                  select: {
+                    animalId: true,
+                    categoryId: true,
+                    name: true,
+                    animalImagePin: true,
+                    spotsCount: true,
+                  },
+                },
+              },
+            },
+            user: {
+              select: { userId: true, username: true, profileImage: true },
+            },
+          },
+        },
+      },
+    });
+
+    const spots = bookmarks.map(({ spot: { spottedIn, ...spot } }) => ({
+      ...spot,
+      animals: spottedIn.map((item) => item.animal),
+      isBookmarked: true,
+    }));
+
+    res.status(200).json({
+      success: true,
+      count: spots.length,
+      data: spots,
+    });
+  } catch (error) {
+    console.error("Error fetching saved spots:", error);
+    res.status(500).json({
+      success: false,
+      message: "Unable to fetch saved spots",
     });
   }
 };
